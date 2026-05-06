@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Maribyrnong Flood Watch — Local river monitoring for the Maribyrnong community</title>
+<meta name="description" content="Live water level monitoring and flood safety guidance for the Maribyrnong River. Serving Footscray, Maribyrnong, Flemington, Kensington and Ascot Vale." />
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+  :root {
+    /* base palette — bluestone, sandstone, river */
+    --bg: #f1ece2;
+    --bg-grain: #ede7d9;
+    --surface: #fdfcf8;
+    --surface-2: #f7f3ea;
+    --ink: #1a2332;
+    --ink-2: #56616e;
+    --ink-3: #8a8f97;
+    --line: #e2dccd;
+    --line-strong: #c9c2b1;
+
+    --river: #2d5f7c;
+    --river-deep: #163848;
+    --river-soft: #e8f0f5;
+
+    /* status tokens */
+    --normal: #2d6a4f;
+    --normal-bg: #e6f1ea;
+    --watch: #a06b08;
+    --watch-bg: #fbf1d4;
+    --minor: #b14507;
+    --minor-bg: #fbe7d6;
+    --major: #98182b;
+    --major-bg: #fad7dc;
+
+    --warn-line: #d97706;
+    --danger-line: #b91c1c;
+
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-body: 'Geist', -apple-system, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+    --radius: 6px;
+    --radius-lg: 14px;
+    --shadow-sm: 0 1px 2px rgba(20,30,45,.05), 0 1px 1px rgba(20,30,45,.04);
+    --shadow: 0 2px 6px rgba(20,30,45,.06), 0 8px 24px -8px rgba(20,30,45,.08);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--font-body);
+    color: var(--ink);
+    background: var(--bg);
+    background-image:
+      radial-gradient(circle at 0% 0%, rgba(45,95,124,.04), transparent 40%),
+      radial-gradient(circle at 100% 100%, rgba(150,80,30,.03), transparent 40%);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection { background: var(--river); color: #fff; }
+
+  /* ============ Alert banner (top) ============ */
+  .alert {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: none;
+    padding: 14px 20px;
+    color: #fff;
+    border-bottom: 1px solid rgba(0,0,0,.15);
+    box-shadow: 0 2px 12px rgba(0,0,0,.12);
+  }
+  .alert.is-visible { display: block; }
+  .alert-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .alert-icon {
+    width: 28px; height: 28px;
+    flex-shrink: 0;
+    display: grid; place-items: center;
+    border: 1.5px solid rgba(255,255,255,.6);
+    border-radius: 50%;
+    font-family: var(--font-display);
+    font-weight: 600;
+  }
+  .alert-text { flex: 1; min-width: 240px; }
+  .alert-title {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+    margin: 0 0 2px;
+  }
+  .alert-msg { font-size: 14px; opacity: .92; margin: 0; }
+  .alert-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    background: #fff;
+    color: var(--ink);
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 14px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .alert-cta:hover { background: var(--surface-2); }
+
+  .alert[data-level="watch"] { background: #8a5a06; }
+  .alert[data-level="minor"] { background: #9c3b05; }
+  .alert[data-level="major"] { background: #7d1320; animation: pulseBg 2.4s ease-in-out infinite; }
+
+  @keyframes pulseBg {
+    0%, 100% { background: #7d1320; }
+    50% { background: #98182b; }
+  }
+
+  /* ============ Topbar ============ */
+  .topbar {
+    border-bottom: 1px solid var(--line);
+    background: rgba(253,252,248,.7);
+    backdrop-filter: blur(8px);
+  }
+  .topbar-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .brand-mark {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--river);
+    display: grid; place-items: center;
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-style: italic;
+    font-size: 17px;
+    box-shadow: inset 0 -2px 0 rgba(0,0,0,.15);
+  }
+  .brand-name {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 18px;
+    letter-spacing: -0.015em;
+  }
+  .brand-name em {
+    font-style: italic;
+    font-weight: 400;
+    color: var(--ink-2);
+  }
+  .demo-pill {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    padding: 4px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface-2);
+  }
+
+  /* ============ Layout ============ */
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 32px 20px 80px;
+  }
+
+  /* ============ Hero ============ */
+  .hero {
+    padding: 32px 0 28px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 36px;
+    position: relative;
+  }
+  .hero-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    margin-bottom: 12px;
+  }
+  .hero-eyebrow .dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    background: var(--normal);
+    border-radius: 50%;
+    margin-right: 8px;
+    vertical-align: middle;
+    box-shadow: 0 0 0 3px var(--normal-bg);
+    animation: blink 2s ease-in-out infinite;
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .5; }
+  }
+  .hero-title {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(34px, 5vw, 52px);
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    margin: 0 0 14px;
+    max-width: 820px;
+  }
+  .hero-title em {
+    font-style: italic;
+    font-weight: 400;
+    color: var(--river);
+  }
+  .hero-sub {
+    color: var(--ink-2);
+    font-size: 16px;
+    max-width: 600px;
+    margin: 0;
+  }
+  .hero-meta {
+    margin-top: 20px;
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .hero-meta strong { color: var(--ink); font-weight: 500; }
+
+  /* ============ Sensor card ============ */
+  .grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 820px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .reading-card { position: relative; overflow: hidden; }
+  .reading-card::before {
+    content: '';
+    position: absolute;
+    top: 0; right: 0;
+    width: 220px; height: 220px;
+    background: radial-gradient(circle, rgba(45,95,124,.08), transparent 70%);
+    pointer-events: none;
+  }
+  .reading-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .reading-label {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    margin: 0 0 4px;
+  }
+  .reading-where {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    margin: 0;
+  }
+  .status-pill {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    padding: 6px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+    text-transform: uppercase;
+  }
+  .status-pill[data-level="normal"] { color: var(--normal); background: var(--normal-bg); }
+  .status-pill[data-level="watch"]  { color: var(--watch);  background: var(--watch-bg); }
+  .status-pill[data-level="minor"]  { color: var(--minor);  background: var(--minor-bg); }
+  .status-pill[data-level="major"]  { color: var(--major);  background: var(--major-bg); }
+
+  .reading-value {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(72px, 12vw, 124px);
+    line-height: 0.95;
+    letter-spacing: -0.04em;
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    position: relative;
+    z-index: 1;
+  }
+  .reading-value .unit {
+    font-size: 0.32em;
+    font-weight: 400;
+    color: var(--ink-2);
+    font-style: italic;
+    letter-spacing: 0;
+  }
+  .reading-trend {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 14px;
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+  }
+  .reading-trend .arrow {
+    font-size: 16px;
+    line-height: 1;
+  }
+  .reading-trend[data-trend="rising"]  .arrow { color: var(--minor); }
+  .reading-trend[data-trend="falling"] .arrow { color: var(--normal); }
+  .reading-trend[data-trend="steady"]  .arrow { color: var(--ink-2); }
+
+  .reading-foot {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--line);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+  }
+  .reading-foot kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    padding: 2px 6px;
+    border-radius: 3px;
+    color: var(--ink);
+  }
+
+  /* Demo slider inside reading card */
+  .demo-row {
+    margin-top: 20px;
+    padding: 14px 16px;
+    background: var(--surface-2);
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius);
+  }
+  .demo-row-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--ink-2);
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+  .demo-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--river);
+  }
+
+  /* ============ Emergency card ============ */
+  .emergency-card { display: flex; flex-direction: column; }
+  .em-title {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 22px;
+    letter-spacing: -0.015em;
+    margin: 0 0 4px;
+  }
+  .em-sub {
+    color: var(--ink-2);
+    font-size: 14px;
+    margin: 0 0 18px;
+  }
+  .em-buttons { display: grid; gap: 10px; }
+  .em-btn {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    border-radius: var(--radius);
+    text-decoration: none;
+    color: var(--ink);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    transition: transform .15s ease, background .15s ease, border-color .15s ease;
+  }
+  .em-btn:hover, .em-btn:focus-visible {
+    transform: translateY(-1px);
+    border-color: var(--river);
+    background: var(--river-soft);
+  }
+  .em-btn-num {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 20px;
+    letter-spacing: -0.01em;
+    color: var(--river-deep);
+    flex-shrink: 0;
+    min-width: 70px;
+  }
+  .em-btn-body { flex: 1; }
+  .em-btn-name { font-weight: 500; font-size: 14px; }
+  .em-btn-desc { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .em-btn-arrow { color: var(--ink-3); font-size: 18px; }
+
+  .em-btn.is-primary { background: var(--major); color: #fff; border-color: var(--major); }
+  .em-btn.is-primary .em-btn-num { color: #fff; }
+  .em-btn.is-primary .em-btn-desc { color: rgba(255,255,255,.85); }
+  .em-btn.is-primary .em-btn-arrow { color: rgba(255,255,255,.7); }
+  .em-btn.is-primary:hover { background: var(--major); border-color: var(--major); filter: brightness(1.08); }
+
+  /* ============ Chart card ============ */
+  .chart-card { margin-top: 24px; }
+  .chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .chart-title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    margin: 0;
+  }
+  .chart-title em { font-style: italic; font-weight: 400; color: var(--ink-2); }
+  .chart-legend {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--ink-2);
+    flex-wrap: wrap;
+  }
+  .chart-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .chart-legend .swatch {
+    width: 14px; height: 2px;
+    border-radius: 2px;
+  }
+  .chart-legend .swatch.line-data   { background: var(--river); height: 2px; }
+  .chart-legend .swatch.line-warn   { background: var(--warn-line); border-top: 1px dashed var(--warn-line); }
+  .chart-legend .swatch.line-danger { background: var(--danger-line); }
+  .chart-wrap {
+    position: relative;
+    height: 280px;
+  }
+  @media (max-width: 600px) {
+    .chart-wrap { height: 240px; }
+  }
+
+  /* ============ Section heading ============ */
+  .section-head {
+    margin: 64px 0 24px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 16px;
+  }
+  .section-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-3);
+    letter-spacing: .14em;
+  }
+  .section-title {
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  .section-title em { font-style: italic; font-weight: 400; color: var(--ink-2); }
+
+  /* ============ Education accordion ============ */
+  .edu-list {
+    display: grid;
+    gap: 14px;
+  }
+  .edu-item {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    transition: box-shadow .2s ease;
+  }
+  .edu-item[open] { box-shadow: var(--shadow); }
+  .edu-summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 22px 26px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .edu-summary::-webkit-details-marker { display: none; }
+  .edu-stage {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: .12em;
+    color: var(--ink-3);
+    text-transform: uppercase;
+    padding: 4px 10px;
+    background: var(--surface-2);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .edu-name {
+    flex: 1;
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+  .edu-name em { font-style: italic; font-weight: 400; color: var(--ink-2); }
+  .edu-toggle {
+    width: 32px; height: 32px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    display: grid; place-items: center;
+    color: var(--ink-2);
+    transition: transform .25s ease, background .15s ease;
+    flex-shrink: 0;
+  }
+  .edu-item[open] .edu-toggle { transform: rotate(45deg); background: var(--ink); color: #fff; border-color: var(--ink); }
+  .edu-body {
+    padding: 0 26px 26px;
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.65;
+  }
+  .edu-body h4 {
+    font-family: var(--font-display);
+    color: var(--ink);
+    font-size: 16px;
+    margin: 18px 0 8px;
+    font-weight: 500;
+  }
+  .edu-body ul { padding-left: 18px; margin: 0 0 12px; }
+  .edu-body li { margin-bottom: 6px; }
+
+  /* ============ Downloads ============ */
+  .downloads-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .dl-btn {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    text-decoration: none;
+    color: var(--ink);
+    transition: border-color .15s ease, transform .15s ease;
+  }
+  .dl-btn:hover {
+    border-color: var(--river);
+    transform: translateY(-1px);
+  }
+  .dl-flag {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-style: italic;
+    font-size: 22px;
+    color: var(--river);
+    width: 36px;
+    flex-shrink: 0;
+  }
+  .dl-body { flex: 1; min-width: 0; }
+  .dl-lang { font-size: 14px; font-weight: 500; }
+  .dl-meta { font-size: 11px; color: var(--ink-3); font-family: var(--font-mono); margin-top: 2px; }
+  .dl-icon { color: var(--ink-3); }
+
+  /* ============ Footer ============ */
+  footer {
+    border-top: 1px solid var(--line);
+    margin-top: 80px;
+    padding: 32px 20px;
+    background: var(--surface-2);
+  }
+  .foot-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .foot-disclaim {
+    max-width: 560px;
+    line-height: 1.5;
+  }
+  .foot-disclaim strong { color: var(--ink); }
+  .foot-links { display: flex; gap: 18px; flex-wrap: wrap; }
+  .foot-links a { color: var(--ink-2); text-decoration: none; }
+  .foot-links a:hover { color: var(--river); }
+</style>
+</head>
+
+<body>
+
+<!-- ============ EMERGENCY ALERT BANNER (conditional) ============ -->
+<div class="alert" id="alertBanner" role="alert" aria-live="polite">
+  <div class="alert-inner">
+    <div class="alert-icon" aria-hidden="true">!</div>
+    <div class="alert-text">
+      <p class="alert-title" id="alertTitle">Flood Watch in effect</p>
+      <p class="alert-msg" id="alertMsg">River level is rising. Stay alert and review your emergency plan.</p>
+    </div>
+    <a href="tel:132500" class="alert-cta" aria-label="Call VICSES on 132 500">
+      📞 VICSES · 132 500
+    </a>
+  </div>
+</div>
+
+<!-- ============ TOPBAR ============ -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a href="#" class="brand">
+      <span class="brand-mark">M</span>
+      <span class="brand-name">Maribyrnong <em>Flood Watch</em></span>
+    </a>
+    <span class="demo-pill" title="This is a demonstration. Not a live data feed.">Demo</span>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- ============ HERO ============ -->
+  <section class="hero">
+    <p class="hero-eyebrow"><span class="dot" id="heroDot"></span><span id="heroStatusLabel">System nominal · Last sync moments ago</span></p>
+    <h1 class="hero-title">Local water levels for the <em>Maribyrnong River</em>, watching out for our neighbourhood.</h1>
+    <p class="hero-sub">Live monitoring and clear flood guidance for residents of Footscray, Maribyrnong, Flemington, Kensington and Ascot Vale. Built for the way the river behaves here.</p>
+    <div class="hero-meta">
+      <span><strong>Sensor:</strong> Maribyrnong @ Pipemakers Park</span>
+      <span><strong>Last sync:</strong> <span id="lastSync">just now</span></span>
+      <span><strong>Local time:</strong> <span id="localTime">—</span></span>
+    </div>
+  </section>
+
+  <!-- ============ SENSOR + EMERGENCY GRID ============ -->
+  <div class="grid">
+
+    <!-- Sensor reading card -->
+    <section class="card reading-card" aria-label="Current water level">
+      <div class="reading-head">
+        <div>
+          <p class="reading-label">Current water level</p>
+          <p class="reading-where">Maribyrnong River · Pipemakers Park gauge</p>
+        </div>
+        <span class="status-pill" id="statusPill" data-level="normal">Normal</span>
+      </div>
+
+      <p class="reading-value">
+        <span id="readingNum">1.42</span><span class="unit">m</span>
+      </p>
+      <p class="reading-trend" id="readingTrend" data-trend="steady">
+        <span class="arrow" id="trendArrow">→</span>
+        <span id="trendText">Stable · no significant change</span>
+      </p>
+
+      <!-- Demo slider: lets reviewer see all alert states -->
+      <div class="demo-row">
+        <div class="demo-row-label">
+          <span>Demo · simulated sensor reading</span>
+          <span id="demoVal" style="font-family: var(--font-mono);">1.42 m</span>
+        </div>
+        <input type="range" id="demoSlider" min="0.5" max="3.5" step="0.01" value="1.42" aria-label="Simulated water level" />
+      </div>
+
+      <div class="reading-foot">
+        <span>Updated <span id="updatedAgo">moments ago</span></span>
+        <span>Source: <kbd>sensor-MB-04</kbd></span>
+      </div>
+    </section>
+
+    <!-- Emergency contacts -->
+    <section class="card emergency-card" aria-label="Emergency contacts">
+      <h2 class="em-title">Emergency contacts</h2>
+      <p class="em-sub">Tap to call from your phone. Use 000 for life-threatening emergencies.</p>
+      <div class="em-buttons">
+        <a href="tel:000" class="em-btn is-primary">
+          <span class="em-btn-num">000</span>
+          <span class="em-btn-body">
+            <span class="em-btn-name">Life-threatening emergency</span>
+            <span class="em-btn-desc">Police · Fire · Ambulance</span>
+          </span>
+          <span class="em-btn-arrow" aria-hidden="true">›</span>
+        </a>
+        <a href="tel:132500" class="em-btn">
+          <span class="em-btn-num">132 500</span>
+          <span class="em-btn-body">
+            <span class="em-btn-name">VICSES — Storm &amp; flood help</span>
+            <span class="em-btn-desc">Non-life-threatening flood assistance</span>
+          </span>
+          <span class="em-btn-arrow" aria-hidden="true">›</span>
+        </a>
+        <a href="tel:1300179944" class="em-btn">
+          <span class="em-btn-num">1300 179 944</span>
+          <span class="em-btn-body">
+            <span class="em-btn-name">Maribyrnong City Council</span>
+            <span class="em-btn-desc">Local recovery &amp; sandbag info</span>
+          </span>
+          <span class="em-btn-arrow" aria-hidden="true">›</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ CHART ============ -->
+  <section class="card chart-card" aria-label="24-hour water level history">
+    <div class="chart-head">
+      <h2 class="chart-title">Past 24 hours <em>· river level</em></h2>
+      <div class="chart-legend">
+        <span><span class="swatch line-data"></span>Water level</span>
+        <span><span class="swatch line-warn"></span>Watch line · 2.00 m</span>
+        <span><span class="swatch line-danger"></span>Danger line · 2.80 m</span>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="levelChart"></canvas>
+    </div>
+  </section>
+
+  <!-- ============ EDUCATION ============ -->
+  <div class="section-head">
+    <span class="section-num">02 · GUIDANCE</span>
+    <h2 class="section-title">Be ready, <em>before, during &amp; after</em>.</h2>
+  </div>
+
+  <div class="edu-list">
+    <details class="edu-item" open>
+      <summary class="edu-summary">
+        <span class="edu-stage">Stage 01 · Before</span>
+        <span class="edu-name">Prepare your home and <em>plan ahead</em></span>
+        <span class="edu-toggle" aria-hidden="true">+</span>
+      </summary>
+      <div class="edu-body">
+        <p>Most flood damage in the Maribyrnong area happens to households who didn't have a plan. A short conversation now saves hours of worry later.</p>
+        <h4>Make a household plan</h4>
+        <ul>
+          <li>Agree on where everyone will meet if you can't get home — pick a high-ground spot like Footscray Park or Pipemakers Park.</li>
+          <li>Save VICSES (132 500) and 000 to every phone in the household.</li>
+          <li>Identify two ways out of your street that don't cross the river.</li>
+        </ul>
+        <h4>Pack a "go bag"</h4>
+        <ul>
+          <li>ID, Medicare card, insurance documents in a waterproof pouch.</li>
+          <li>Three days of medication, phone charger and battery pack.</li>
+          <li>Drinking water, torch, sturdy shoes, change of clothes, pet supplies.</li>
+        </ul>
+        <h4>Protect your property</h4>
+        <ul>
+          <li>Move valuables and electrical items to higher levels of the house.</li>
+          <li>Know where the mains power and gas shutoffs are.</li>
+          <li>Check that gutters and stormwater drains nearby are clear.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="edu-item">
+      <summary class="edu-summary">
+        <span class="edu-stage">Stage 02 · During</span>
+        <span class="edu-name">If water is rising, <em>act early</em></span>
+        <span class="edu-toggle" aria-hidden="true">+</span>
+      </summary>
+      <div class="edu-body">
+        <p>The single most important rule: never drive, ride, walk or play in floodwater. Just 15 cm of moving water can knock an adult off their feet.</p>
+        <h4>If you're at home</h4>
+        <ul>
+          <li>Move pets, vehicles and valuables to higher ground while it's still safe.</li>
+          <li>Turn off mains power at the switchboard if water is entering the house.</li>
+          <li>Listen to ABC Radio Melbourne (774 AM) and the VicEmergency app.</li>
+        </ul>
+        <h4>If you need to leave</h4>
+        <ul>
+          <li>Leave early. Roads close fast — Williamstown Rd and Maribyrnong Rd are common closures.</li>
+          <li>Take your go-bag, lock the house, and tell someone where you're going.</li>
+          <li>Do not return until VICSES or Council says it is safe.</li>
+        </ul>
+        <h4>Call for help</h4>
+        <ul>
+          <li><strong>000</strong> — life-threatening emergency.</li>
+          <li><strong>132 500</strong> — flood and storm assistance.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="edu-item">
+      <summary class="edu-summary">
+        <span class="edu-stage">Stage 03 · After</span>
+        <span class="edu-name">Recover safely and <em>look after each other</em></span>
+        <span class="edu-toggle" aria-hidden="true">+</span>
+      </summary>
+      <div class="edu-body">
+        <p>The hours and days after a flood are when many injuries and illnesses happen. Take it slowly, and ask for help.</p>
+        <h4>Returning home</h4>
+        <ul>
+          <li>Wait for the all-clear from authorities before re-entering.</li>
+          <li>Wear sturdy boots and gloves — floodwater contains sewage, debris and contaminants.</li>
+          <li>Don't switch the power back on until an electrician has inspected the property.</li>
+        </ul>
+        <h4>Cleaning up</h4>
+        <ul>
+          <li>Photograph everything before you throw it out — your insurer will need this.</li>
+          <li>Throw out food, medicines and personal hygiene items that touched floodwater.</li>
+          <li>Maribyrnong Council provides a free hard rubbish collection after major events.</li>
+        </ul>
+        <h4>Look after yourself</h4>
+        <ul>
+          <li>Exhaustion and stress are normal. Talk to your GP if you're not sleeping.</li>
+          <li>Lifeline: <strong>13 11 14</strong> · Beyond Blue: <strong>1300 22 4636</strong>.</li>
+          <li>Check on neighbours — especially older residents and those living alone.</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+
+  <!-- ============ DOWNLOADS ============ -->
+  <div class="section-head">
+    <span class="section-num">03 · DOWNLOADS</span>
+    <h2 class="section-title">Take the guide <em>in your language</em>.</h2>
+  </div>
+
+  <div class="downloads-grid">
+    <a href="#" class="dl-btn" download>
+      <span class="dl-flag">En</span>
+      <span class="dl-body">
+        <span class="dl-lang">English</span>
+        <span class="dl-meta">PDF · 1.2 MB</span>
+      </span>
+      <span class="dl-icon">↓</span>
+    </a>
+    <a href="#" class="dl-btn" download>
+      <span class="dl-flag">中</span>
+      <span class="dl-body">
+        <span class="dl-lang">简体中文</span>
+        <span class="dl-meta">PDF · 1.4 MB</span>
+      </span>
+      <span class="dl-icon">↓</span>
+    </a>
+    <a href="#" class="dl-btn" download>
+      <span class="dl-flag">Vi</span>
+      <span class="dl-body">
+        <span class="dl-lang">Tiếng Việt</span>
+        <span class="dl-meta">PDF · 1.3 MB</span>
+      </span>
+      <span class="dl-icon">↓</span>
+    </a>
+    <a href="#" class="dl-btn" download>
+      <span class="dl-flag">عر</span>
+      <span class="dl-body">
+        <span class="dl-lang">العربية</span>
+        <span class="dl-meta">PDF · 1.4 MB</span>
+      </span>
+      <span class="dl-icon">↓</span>
+    </a>
+    <a href="#" class="dl-btn" download>
+      <span class="dl-flag">Am</span>
+      <span class="dl-body">
+        <span class="dl-lang">አማርኛ · Amharic</span>
+        <span class="dl-meta">PDF · 1.3 MB</span>
+      </span>
+      <span class="dl-icon">↓</span>
+    </a>
+    <a href="#" class="dl-btn" download>
+      <span class="dl-flag">So</span>
+      <span class="dl-body">
+        <span class="dl-lang">Soomaali</span>
+        <span class="dl-meta">PDF · 1.3 MB</span>
+      </span>
+      <span class="dl-icon">↓</span>
+    </a>
+  </div>
+
+</main>
+
+<footer>
+  <div class="foot-inner">
+    <div class="foot-disclaim">
+      <strong>Demonstration project.</strong> This page is a community design concept — water level data shown is simulated. For official warnings, refer to the Bureau of Meteorology and VicEmergency.
+    </div>
+    <div class="foot-links">
+      <a href="https://www.ses.vic.gov.au/" target="_blank" rel="noopener">VICSES</a>
+      <a href="https://emergency.vic.gov.au/" target="_blank" rel="noopener">VicEmergency</a>
+      <a href="http://www.bom.gov.au/vic/flood/maribyrnong.shtml" target="_blank" rel="noopener">BoM · Maribyrnong</a>
+      <a href="https://www.maribyrnong.vic.gov.au/" target="_blank" rel="noopener">Council</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ============================================================
+   Maribyrnong Flood Watch — front-end logic
+   Kept deliberately simple: a single state object, one render
+   function. No framework, no build step.
+   ============================================================ */
+
+// Thresholds (metres). In a real deployment these would come
+// from the BoM gauge configuration for the Maribyrnong River.
+const THRESHOLDS = {
+  watch:  1.80,   // observation level — "watch"
+  minor:  2.20,   // minor flood
+  major:  2.80    // major flood
+};
+
+const STATE_META = {
+  normal: {
+    label: 'Normal',
+    title: 'All clear',
+    msg: 'River level is within normal range. No action needed.',
+    dotColor: '#2d6a4f', dotBg: '#e6f1ea'
+  },
+  watch: {
+    label: 'Watch',
+    title: 'Flood Watch in effect',
+    msg: 'River level is rising. Stay alert and review your emergency plan.',
+    dotColor: '#a06b08', dotBg: '#fbf1d4'
+  },
+  minor: {
+    label: 'Minor flood',
+    title: 'Minor flood warning',
+    msg: 'Low-lying land near the river is flooding. Avoid the riverbank and move valuables to higher ground.',
+    dotColor: '#b14507', dotBg: '#fbe7d6'
+  },
+  major: {
+    label: 'Major flood',
+    title: 'MAJOR FLOOD WARNING',
+    msg: 'Significant flooding expected. If you are in a low-lying area, leave now via a safe route. Call 000 if in danger.',
+    dotColor: '#98182b', dotBg: '#fad7dc'
+  }
+};
+
+function levelFor(value) {
+  if (value >= THRESHOLDS.major) return 'major';
+  if (value >= THRESHOLDS.minor) return 'minor';
+  if (value >= THRESHOLDS.watch) return 'watch';
+  return 'normal';
+}
+
+// ---- Generate plausible 24h history ----
+// We seed with a gentle sine wave + random walk, ending at the
+// "current" reading so the chart looks coherent.
+function generate24h(currentValue) {
+  const points = [];
+  const now = new Date();
+  let v = currentValue - 0.4;
+  for (let i = 23; i >= 0; i--) {
+    const t = new Date(now.getTime() - i * 60 * 60 * 1000);
+    // bias the walk so it ends near currentValue
+    const target = currentValue;
+    const drift = (target - v) * 0.18;
+    const noise = (Math.random() - 0.5) * 0.08;
+    v = Math.max(0.4, v + drift + noise);
+    points.push({ t, v: parseFloat(v.toFixed(2)) });
+  }
+  // ensure last point is exact
+  points[points.length - 1].v = parseFloat(currentValue.toFixed(2));
+  return points;
+}
+
+let history = generate24h(1.42);
+let chart;
+
+function buildChart() {
+  const ctx = document.getElementById('levelChart').getContext('2d');
+
+  const labels = history.map(p =>
+    p.t.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false })
+  );
+  const data = history.map(p => p.v);
+
+  // Hard-coded warning + danger lines as flat datasets.
+  // Simpler than pulling in chartjs-plugin-annotation.
+  const watchLine  = new Array(data.length).fill(THRESHOLDS.minor);  // 2.20 = "watch line"
+  const dangerLine = new Array(data.length).fill(THRESHOLDS.major);  // 2.80 = "danger line"
+
+  // We'll show the 2.00 m advisory line as well, just below minor flood,
+  // matching the legend on the page.
+  const advisoryLine = new Array(data.length).fill(2.00);
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Water level (m)',
+          data,
+          borderColor: '#2d5f7c',
+          backgroundColor: ctx => {
+            const g = ctx.chart.ctx.createLinearGradient(0,0,0,260);
+            g.addColorStop(0, 'rgba(45,95,124,.22)');
+            g.addColorStop(1, 'rgba(45,95,124,0)');
+            return g;
+          },
+          borderWidth: 2,
+          fill: true,
+          tension: 0.35,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointBackgroundColor: '#2d5f7c'
+        },
+        {
+          label: 'Watch line · 2.00 m',
+          data: advisoryLine,
+          borderColor: '#d97706',
+          borderWidth: 1.5,
+          borderDash: [5, 5],
+          pointRadius: 0,
+          fill: false,
+          tension: 0
+        },
+        {
+          label: 'Danger line · 2.80 m',
+          data: dangerLine,
+          borderColor: '#b91c1c',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          fill: false,
+          tension: 0
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a2332',
+          titleFont: { family: 'Geist', weight: 600, size: 12 },
+          bodyFont:  { family: 'JetBrains Mono', size: 12 },
+          padding: 10,
+          displayColors: false,
+          callbacks: {
+            label: (item) => {
+              if (item.datasetIndex !== 0) return null;
+              return `${item.parsed.y.toFixed(2)} m`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#eae4d4', drawTicks: false },
+          ticks: {
+            color: '#8a8f97',
+            font: { family: 'JetBrains Mono', size: 11 },
+            maxTicksLimit: 8
+          },
+          border: { color: '#c9c2b1' }
+        },
+        y: {
+          beginAtZero: false,
+          suggestedMin: 0.5,
+          suggestedMax: 3.2,
+          grid: { color: '#eae4d4' },
+          ticks: {
+            color: '#8a8f97',
+            font: { family: 'JetBrains Mono', size: 11 },
+            callback: v => v.toFixed(1) + ' m'
+          },
+          border: { color: '#c9c2b1' }
+        }
+      }
+    }
+  });
+}
+
+function updateChart(currentValue) {
+  // shift in a new point each "tick" so timestamps stay current
+  history = generate24h(currentValue);
+  chart.data.labels = history.map(p =>
+    p.t.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false })
+  );
+  chart.data.datasets[0].data = history.map(p => p.v);
+  chart.update('none');
+}
+
+// ---- Trend calculation ----
+// Compares the latest reading to the average of the previous 3 hourly
+// readings. Threshold is 5 cm — anything within ±5 cm is "steady".
+function computeTrend(value, hist) {
+  if (hist.length < 4) return 'steady';
+  const recent = hist.slice(-4, -1).map(p => p.v);
+  const avg = recent.reduce((a,b) => a+b, 0) / recent.length;
+  const delta = value - avg;
+  if (delta >  0.05) return 'rising';
+  if (delta < -0.05) return 'falling';
+  return 'steady';
+}
+
+const TREND_META = {
+  rising:  { arrow: '↗', text: 'Rising · check the chart' },
+  falling: { arrow: '↘', text: 'Falling · level dropping' },
+  steady:  { arrow: '→', text: 'Stable · no significant change' }
+};
+
+// ---- Render ----
+function render(value) {
+  const lvl = levelFor(value);
+  const meta = STATE_META[lvl];
+
+  // big number
+  document.getElementById('readingNum').textContent = value.toFixed(2);
+  document.getElementById('demoVal').textContent = value.toFixed(2) + ' m';
+
+  // status pill
+  const pill = document.getElementById('statusPill');
+  pill.textContent = meta.label;
+  pill.dataset.level = lvl;
+
+  // trend
+  const trend = computeTrend(value, history);
+  const trendEl = document.getElementById('readingTrend');
+  trendEl.dataset.trend = trend;
+  document.getElementById('trendArrow').textContent = TREND_META[trend].arrow;
+  document.getElementById('trendText').textContent = TREND_META[trend].text;
+
+  // hero status line
+  const dot = document.getElementById('heroDot');
+  dot.style.background = meta.dotColor;
+  dot.style.boxShadow = `0 0 0 3px ${meta.dotBg}`;
+  document.getElementById('heroStatusLabel').textContent =
+    `${meta.label === 'Normal' ? 'System nominal' : meta.label} · Last sync moments ago`;
+
+  // alert banner
+  const banner = document.getElementById('alertBanner');
+  if (lvl === 'normal') {
+    banner.classList.remove('is-visible');
+  } else {
+    banner.classList.add('is-visible');
+    banner.dataset.level = lvl;
+    document.getElementById('alertTitle').textContent = meta.title;
+    document.getElementById('alertMsg').textContent = meta.msg;
+  }
+
+  // last sync timestamps
+  const t = new Date();
+  document.getElementById('lastSync').textContent =
+    t.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('updatedAgo').textContent = 'just now';
+}
+
+function tickClock() {
+  const t = new Date();
+  document.getElementById('localTime').textContent =
+    t.toLocaleString('en-AU', {
+      weekday: 'short', day: 'numeric', month: 'short',
+      hour: '2-digit', minute: '2-digit', hour12: false
+    });
+}
+
+// ---- Init ----
+document.addEventListener('DOMContentLoaded', () => {
+  buildChart();
+  render(1.42);
+  tickClock();
+  setInterval(tickClock, 30 * 1000);
+
+  // Demo slider — drives the whole UI
+  const slider = document.getElementById('demoSlider');
+  let timeout;
+  slider.addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    document.getElementById('demoVal').textContent = v.toFixed(2) + ' m';
+    document.getElementById('readingNum').textContent = v.toFixed(2);
+    // throttle the heavier render + chart update
+    clearTimeout(timeout);
+    timeout = setTimeout(() => {
+      updateChart(v);
+      render(v);
+    }, 80);
+  });
+});
+</script>
+</body>
+</html>
