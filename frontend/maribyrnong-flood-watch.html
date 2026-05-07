@@ -1211,6 +1211,29 @@ function tickClock() {
     });
 }
 
+// ---- Sensor polling ----
+// Polls /data every 5 s. When live data arrives the demo slider is
+// hidden and the reading updates automatically. If /data is unreachable
+// (e.g. running the file directly in a browser) the slider stays active.
+let sensorActive = false;
+
+async function pollSensor() {
+  try {
+    const res = await fetch('/data');
+    if (!res.ok) throw new Error('non-2xx');
+    const json = await res.json();
+    if (typeof json.level === 'number' && !isNaN(json.level)) {
+      sensorActive = true;
+      const demoRow = document.querySelector('.demo-row');
+      if (demoRow) demoRow.style.display = 'none';
+      updateChart(json.level);
+      render(json.level);
+    }
+  } catch (_) {
+    // no server reachable — keep demo slider
+  }
+}
+
 // ---- Init ----
 document.addEventListener('DOMContentLoaded', () => {
   buildChart();
@@ -1218,14 +1241,18 @@ document.addEventListener('DOMContentLoaded', () => {
   tickClock();
   setInterval(tickClock, 30 * 1000);
 
-  // Demo slider — drives the whole UI
+  // Start sensor polling; first check is immediate
+  pollSensor();
+  setInterval(pollSensor, 5000);
+
+  // Demo slider — drives the whole UI when no live sensor
   const slider = document.getElementById('demoSlider');
   let timeout;
   slider.addEventListener('input', e => {
+    if (sensorActive) return; // sensor has priority
     const v = parseFloat(e.target.value);
     document.getElementById('demoVal').textContent = v.toFixed(2) + ' m';
     document.getElementById('readingNum').textContent = v.toFixed(2);
-    // throttle the heavier render + chart update
     clearTimeout(timeout);
     timeout = setTimeout(() => {
       updateChart(v);

@@ -1,9 +1,21 @@
 import serial
+import serial.tools.list_ports
 import time
 import tkinter as tk
 
-SERIAL_PORT = '/dev/cu.usbserial-2110'
 BAUD_RATE = 9600
+
+_USB_KEYWORDS = ('usbserial', 'usbmodem', 'SLAB_USBtoUART', 'CH340', 'Arduino', 'ttyUSB', 'ttyACM')
+
+def _find_serial_port() -> str:
+    ports = serial.tools.list_ports.comports()
+    for p in ports:
+        desc = f'{p.device} {p.description} {p.hwid}'.lower()
+        if any(kw.lower() in desc for kw in _USB_KEYWORDS):
+            return p.device
+    if ports:
+        return ports[0].device
+    raise serial.SerialException('No serial ports found. Is the device plugged in?')
 
 ser: serial.Serial | None = None
 
@@ -20,7 +32,7 @@ def read_level(port: serial.Serial) -> float:
 
 def main():
     global ser
-    ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1)
+    ser = serial.Serial(_find_serial_port(), BAUD_RATE, timeout=1)
     ser.reset_input_buffer()
     time.sleep(1)
 
