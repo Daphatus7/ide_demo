@@ -1,14 +1,19 @@
-# How to run the program
+# Maribyrnong Flood Watch
 
-## Run Backend:
+## Backend
 
-1. `cd backend`
-2. `ddocker compose up --build`
+```bash
+docker compose up --build
+```
 
-## Run Sensor Reader:
-2. Run local reader
-cd 
+Runs at [http://localhost:8000](http://localhost:8000)
 
-## Run Frontend:
+## Frontend
 
+```bash
+cd frontend
+npm install
 npm start
+```
+
+Runs at [http://localhost:3000](http://localhost:3000)

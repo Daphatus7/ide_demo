@@ -21,7 +21,7 @@ from urllib.error import URLError
 
 import serial
 
-SERIAL_PORT = os.getenv('SERIAL_PORT', '/dev/cu.usbserial-2140')
+SERIAL_PORT = os.getenv('SERIAL_PORT', '//dev/cu.usbserial-2110')
 BAUD_RATE = int(os.getenv('BAUD_RATE', '9600'))
 SERVER_URL = os.getenv('SERVER_URL', 'http://localhost:8080/update')
 

@@ -30,7 +30,7 @@ def _find_serial_port() -> str:
     raise serial.SerialException('No serial ports found. Is the device plugged in?')
 FRONTEND_PATH = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'maribyrnong-flood-watch.html')
 HOST = '0.0.0.0'
-PORT = 8080
+PORT = 8000
 
 # Shared sensor state — written by reader thread, read by HTTP handler
 _state: dict[str, float | str | None] = {'level': None, 'updated_at': None, 'error': None}
@@ -120,7 +120,7 @@ def main():
 
     server = HTTPServer((HOST, PORT), Handler)
     print(f'Maribyrnong Flood Watch running at http://localhost:{PORT}')
-    print(f'Sensor data at                   http://localhost:{PORT}/data')
+    print(f'Sensor data at                 http://localhost:{PORT}/data')
     print('Press Ctrl-C to stop.')
     try:
         server.serve_forever()
